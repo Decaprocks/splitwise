@@ -1,0 +1,16 @@
+{
+  "name": "Splitwise Pro - Group Expense Splitting",
+  "short_name": "Splitwise",
+  "description": "Split expenses with friends, roommates, and trips effortlessly",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090D16",
+  "theme_color": "#10B981",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "64x64 32x32 24x24 16x16",
+      "type": "image/x-icon"
+    }
+  ]
+}
