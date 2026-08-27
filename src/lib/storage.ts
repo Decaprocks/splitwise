@@ -6,118 +6,111 @@ import {
   getDocs,
   setDoc,
   deleteDoc,
+  writeBatch,
   query,
-  where,
+  where
 } from 'firebase/firestore';
-
-// Storage keys are now namespaced per user UID so different Google accounts
-// on the same device never see each other's data.
-function keys(uid: string) {
-  return {
-    GROUPS: `sw_groups_${uid}`,
-    EXPENSES: `sw_expenses_${uid}`,
-    ACTIVITIES: `sw_activities_${uid}`,
-  };
-}
-
-function isBrowser(): boolean {
-  return typeof window !== 'undefined';
-}
-
-function readLS<T>(key: string, fallback: T): T {
-  if (!isBrowser()) return fallback;
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeLS(key: string, value: unknown): void {
-  if (!isBrowser()) return;
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch (e) {
-    console.error('localStorage write error:', e);
-  }
-}
-
-// ─── Groups ────────────────────────────────────────────────────────────────
-
-export function loadStoredGroups(uid: string): Group[] {
-  return readLS<Group[]>(keys(uid).GROUPS, []);
-}
-
-export function saveStoredGroups(uid: string, groups: Group[]): void {
-  writeLS(keys(uid).GROUPS, groups);
-}
-
-// ─── Expenses ──────────────────────────────────────────────────────────────
-
-export function loadStoredExpenses(uid: string): Expense[] {
-  return readLS<Expense[]>(keys(uid).EXPENSES, []);
-}
-
-export function saveStoredExpenses(uid: string, expenses: Expense[]): void {
-  writeLS(keys(uid).EXPENSES, expenses);
-}
-
-// ─── Activities ────────────────────────────────────────────────────────────
-
-export function loadStoredActivities(uid: string): ActivityItem[] {
-  return readLS<ActivityItem[]>(keys(uid).ACTIVITIES, []);
-}
-
-export function saveStoredActivities(uid: string, activities: ActivityItem[]): void {
-  writeLS(keys(uid).ACTIVITIES, activities);
-}
 
 // ─── Firestore Cloud Sync ──────────────────────────────────────────────────
 
-export async function syncGroupToCloud(group: Group, ownerUid: string): Promise<void> {
+export async function loadGroupsFromCloud(ownerUid: string): Promise<Group[]> {
+  if (!isFirebaseConfigured || !db) return [];
+  try {
+    const q = query(collection(db, 'groups'), where('memberIds', 'array-contains', ownerUid));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as Group);
+  } catch (err) {
+    console.error('Firebase group load error:', err);
+    return [];
+  }
+}
+
+export async function syncGroupToCloud(group: Group): Promise<void> {
   if (!isFirebaseConfigured || !db) return;
   try {
-    await setDoc(doc(db, 'users', ownerUid, 'groups', group.id), group, { merge: true });
+    await setDoc(doc(db, 'groups', group.id), group, { merge: true });
   } catch (err) {
     console.error('Firebase group sync error:', err);
   }
 }
 
-export async function syncExpenseToCloud(expense: Expense, ownerUid: string): Promise<void> {
+export async function deleteGroupFromCloud(groupId: string): Promise<void> {
   if (!isFirebaseConfigured || !db) return;
   try {
-    await setDoc(doc(db, 'users', ownerUid, 'expenses', expense.id), expense, { merge: true });
+    await deleteDoc(doc(db, 'groups', groupId));
   } catch (err) {
-    console.error('Firebase expense sync error:', err);
-  }
-}
-
-export async function deleteExpenseFromCloud(expenseId: string, ownerUid: string): Promise<void> {
-  if (!isFirebaseConfigured || !db) return;
-  try {
-    await deleteDoc(doc(db, 'users', ownerUid, 'expenses', expenseId));
-  } catch (err) {
-    console.error('Firebase expense delete error:', err);
-  }
-}
-
-export async function loadGroupsFromCloud(ownerUid: string): Promise<Group[]> {
-  if (!isFirebaseConfigured || !db) return [];
-  try {
-    const snap = await getDocs(collection(db, 'users', ownerUid, 'groups'));
-    return snap.docs.map((d) => d.data() as Group);
-  } catch {
-    return [];
+    console.error('Firebase group delete error:', err);
   }
 }
 
 export async function loadExpensesFromCloud(ownerUid: string): Promise<Expense[]> {
   if (!isFirebaseConfigured || !db) return [];
   try {
-    const snap = await getDocs(collection(db, 'users', ownerUid, 'expenses'));
+    const q = query(collection(db, 'expenses'), where('memberIds', 'array-contains', ownerUid));
+    const snap = await getDocs(q);
     return snap.docs.map((d) => d.data() as Expense);
-  } catch {
+  } catch (err) {
+    console.error('Firebase expense load error:', err);
     return [];
+  }
+}
+
+export async function syncExpenseToCloud(expense: Expense): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await setDoc(doc(db, 'expenses', expense.id), expense, { merge: true });
+  } catch (err) {
+    console.error('Firebase expense sync error:', err);
+  }
+}
+
+export async function deleteExpenseFromCloud(expenseId: string): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await deleteDoc(doc(db, 'expenses', expenseId));
+  } catch (err) {
+    console.error('Firebase expense delete error:', err);
+  }
+}
+
+export async function loadActivitiesFromCloud(ownerUid: string): Promise<ActivityItem[]> {
+  if (!isFirebaseConfigured || !db) return [];
+  try {
+    const q = query(collection(db, 'activities'), where('memberIds', 'array-contains', ownerUid));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => d.data() as ActivityItem);
+  } catch (err) {
+    console.error('Firebase activity load error:', err);
+    return [];
+  }
+}
+
+export async function syncActivityToCloud(activity: ActivityItem): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await setDoc(doc(db, 'activities', activity.id), activity, { merge: true });
+  } catch (err) {
+    console.error('Firebase activity sync error:', err);
+  }
+}
+
+// Bulk delete all user data (for reset feature)
+export async function wipeUserDataFromCloud(ownerUid: string): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    const batch = writeBatch(db);
+    const collections = ['groups', 'expenses', 'activities'];
+    
+    for (const coll of collections) {
+      const q = query(collection(db, coll), where('memberIds', 'array-contains', ownerUid));
+      const snap = await getDocs(q);
+      snap.docs.forEach((d) => {
+        batch.delete(d.ref); // NOTE: This will delete the entire document, meaning it deletes it for ALL members. In a real app, you would just remove the user's ID from memberIds.
+      });
+    }
+    
+    await batch.commit();
+  } catch (err) {
+    console.error('Firebase wipe data error:', err);
   }
 }

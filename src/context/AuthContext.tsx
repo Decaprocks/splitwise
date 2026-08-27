@@ -7,6 +7,8 @@ import {
   signInWithPopup,
   signOut as fbSignOut,
   onAuthStateChanged,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
   User as FirebaseUser,
 } from 'firebase/auth';
 import { LoginPage } from '@/components/auth/LoginPage';
@@ -17,9 +19,10 @@ interface AuthContextType {
   isLoading: boolean;
   authError: string | null;
   signInWithGoogle: () => Promise<void>;
+  signInWithEmail: (e: string, p: string) => Promise<void>;
+  signUpWithEmail: (e: string, p: string, n: string) => Promise<void>;
   updateProfile: (updated: Partial<UserProfile>) => void;
   signOut: () => Promise<void>;
-  addNewUser: (name: string, email: string) => UserProfile;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -112,6 +115,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const signInWithEmail = async (email: string, pass: string) => {
+    setAuthError(null);
+    setIsSigning(true);
+    if (!auth) return;
+    try {
+      await signInWithEmailAndPassword(auth, email, pass);
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/invalid-credential' || code === 'auth/user-not-found' || code === 'auth/wrong-password') {
+        setAuthError('Invalid email or password.');
+      } else {
+        setAuthError('Failed to sign in. Please try again.');
+      }
+    } finally {
+      setIsSigning(false);
+    }
+  };
+
+  const signUpWithEmail = async (email: string, pass: string, name: string) => {
+    setAuthError(null);
+    setIsSigning(true);
+    if (!auth) return;
+    try {
+      const res = await createUserWithEmailAndPassword(auth, email, pass);
+      // Save their chosen name in overrides so it's instantly available
+      saveProfileOverrides(res.user.uid, { name });
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/email-already-in-use') {
+        setAuthError('An account with this email already exists.');
+      } else if (code === 'auth/weak-password') {
+        setAuthError('Password should be at least 6 characters.');
+      } else {
+        setAuthError('Failed to create account. Please try again.');
+      }
+    } finally {
+      setIsSigning(false);
+    }
+  };
+
   const updateProfile = (updated: Partial<UserProfile>) => {
     if (!currentUser) return;
     const merged = { ...currentUser, ...updated };
@@ -128,11 +171,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     saveProfileOverrides(currentUser.id, { ...loadProfileOverrides(currentUser.id), ...overrides });
   };
 
-  const addNewUser = (name: string, email: string): UserProfile => {
-    const id = `contact_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-    const avatar = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=10B981`;
-    return { id, name, email, avatar, currency: currentUser?.currency || 'INR', createdAt: Date.now() };
-  };
+
 
   const signOut = async () => {
     if (isFirebaseConfigured && auth) {
@@ -169,13 +208,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           isLoading: false,
           authError,
           signInWithGoogle,
+          signInWithEmail,
+          signUpWithEmail,
           updateProfile,
           signOut,
-          addNewUser,
         }}
       >
         <LoginPage
           onGoogleSignIn={signInWithGoogle}
+          onEmailSignIn={signInWithEmail}
+          onEmailSignUp={signUpWithEmail}
           isLoading={isSigning}
           error={authError}
         />
@@ -191,9 +233,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading: false,
         authError,
         signInWithGoogle,
+        signInWithEmail,
+        signUpWithEmail,
         updateProfile,
         signOut,
-        addNewUser,
       }}
     >
       {children}

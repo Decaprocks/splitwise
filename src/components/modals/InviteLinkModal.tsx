@@ -14,7 +14,7 @@ export function InviteLinkModal({ groupId, onClose }: InviteLinkModalProps) {
   const group = getGroup(groupId);
   const [copied, setCopied] = useState(false);
 
-  const inviteUrl = typeof window !== 'undefined' ? `${window.location.origin}/groups/${groupId}` : '';
+  const inviteUrl = typeof window !== 'undefined' && group?.inviteCode ? `${window.location.origin}/join/${group.inviteCode}` : '';
 
   const handleCopy = () => {
     if (typeof navigator !== 'undefined') {
@@ -65,7 +65,7 @@ export function InviteLinkModal({ groupId, onClose }: InviteLinkModalProps) {
           {/* QR code representation */}
           <div className="w-36 h-36 mx-auto bg-slate-50 dark:bg-slate-800 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center shadow-inner">
             <QrCode className="w-24 h-24 text-emerald-600 dark:text-emerald-400" />
-            <span className="text-[10px] text-slate-400 mt-1 font-mono">{group?.id.substring(0, 10)}</span>
+            <span className="text-xs text-slate-500 mt-1 font-mono tracking-widest font-black uppercase">{group?.inviteCode}</span>
           </div>
 
           <p className="text-xs text-slate-500 dark:text-slate-400">

@@ -63,6 +63,7 @@ export interface Expense {
     amount: number;
     method: 'cash' | 'upi' | 'paypal' | 'bank' | 'other';
   };
+  memberIds: string[]; // For global firestore querying
 }
 
 export interface Group {
@@ -77,6 +78,8 @@ export interface Group {
   createdAt: number;
   updatedAt: number;
   coverImage?: string;
+  inviteCode: string;
+  memberIds: string[]; // For global firestore querying
 }
 
 export interface DebtItem {
@@ -110,4 +113,5 @@ export interface ActivityItem {
   amount?: number;
   currency?: string;
   createdAt: number;
+  memberIds: string[]; // For global firestore querying
 }

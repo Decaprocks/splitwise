@@ -3,15 +3,14 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { Group, Expense, ActivityItem, GroupMember } from '@/lib/types';
 import {
-  loadStoredGroups,
-  saveStoredGroups,
-  loadStoredExpenses,
-  saveStoredExpenses,
-  loadStoredActivities,
-  saveStoredActivities,
+  loadGroupsFromCloud,
+  loadExpensesFromCloud,
+  loadActivitiesFromCloud,
   syncGroupToCloud,
   syncExpenseToCloud,
   deleteExpenseFromCloud,
+  syncActivityToCloud,
+  wipeUserDataFromCloud,
 } from '@/lib/storage';
 import { useAuth } from './AuthContext';
 import { calculateUserFinancials } from '@/lib/debt-simplifier';
@@ -63,35 +62,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activities, setActivities] = useState<ActivityItem[]>([]);
   const [selectedCurrency, setSelectedCurrency] = useState<string>('INR');
 
-  // Reload all data whenever the logged-in user changes (different Google account)
+  const [isAppLoading, setIsAppLoading] = useState(true);
+
+  // Reload all data whenever the logged-in user changes
   useEffect(() => {
+    let isMounted = true;
     if (!uid) {
       setGroups([]);
       setExpenses([]);
       setActivities([]);
+      setIsAppLoading(false);
       return;
     }
-    setGroups(loadStoredGroups(uid));
-    setExpenses(loadStoredExpenses(uid));
-    setActivities(loadStoredActivities(uid));
-    if (currentUser?.currency) setSelectedCurrency(currentUser.currency);
-  }, [uid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const updateGroupsState = useCallback(
-    (newGroups: Group[]) => {
-      setGroups(newGroups);
-      if (uid) saveStoredGroups(uid, newGroups);
-    },
-    [uid]
-  );
+    setIsAppLoading(true);
+    Promise.all([
+      loadGroupsFromCloud(uid),
+      loadExpensesFromCloud(uid),
+      loadActivitiesFromCloud(uid),
+    ]).then(([cloudGroups, cloudExpenses, cloudActivities]) => {
+      if (!isMounted) return;
+      setGroups(cloudGroups);
+      setExpenses(cloudExpenses);
+      setActivities(cloudActivities);
+      if (currentUser?.currency) setSelectedCurrency(currentUser.currency);
+      setIsAppLoading(false);
+    });
 
-  const updateExpensesState = useCallback(
-    (newExpenses: Expense[]) => {
-      setExpenses(newExpenses);
-      if (uid) saveStoredExpenses(uid, newExpenses);
-    },
-    [uid]
-  );
+    return () => {
+      isMounted = false;
+    };
+  }, [uid, currentUser?.currency]);
+
+  const updateGroupsState = useCallback((newGroups: Group[]) => setGroups(newGroups), []);
+  const updateExpensesState = useCallback((newExpenses: Expense[]) => setExpenses(newExpenses), []);
 
   const logActivity = useCallback(
     (
@@ -100,9 +104,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       groupId?: string,
       groupName?: string,
       amount?: number,
-      currency?: string
+      currency?: string,
+      overrideMemberIds?: string[]
     ) => {
       if (!currentUser) return;
+      const group = groups.find((g) => g.id === groupId);
       const newActivity: ActivityItem = {
         id: `act_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         groupId,
@@ -114,15 +120,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         description,
         amount,
         currency: currency || selectedCurrency,
-        createdAt: Date.now(),
+        memberIds: overrideMemberIds || (group ? group.memberIds : [currentUser.id]),
       };
+
+      // Firestore does not accept undefined values
+      Object.keys(newActivity).forEach(
+        (key) => newActivity[key as keyof ActivityItem] === undefined && delete newActivity[key as keyof ActivityItem]
+      );
+
       setActivities((prev) => {
         const next = [newActivity, ...prev];
-        if (uid) saveStoredActivities(uid, next);
+        syncActivityToCloud(newActivity);
         return next;
       });
     },
-    [currentUser, selectedCurrency, uid]
+    [currentUser, selectedCurrency, groups]
   );
 
   const createGroup = useCallback(
@@ -161,24 +173,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         coverImage: data.coverImage,
         createdAt: Date.now(),
         updatedAt: Date.now(),
+        inviteCode: Math.random().toString(36).substring(2, 8).toUpperCase(),
+        memberIds: members.map((m) => m.id),
       };
 
       const updated = [newGroup, ...groups];
       updateGroupsState(updated);
-      syncGroupToCloud(newGroup, uid);
-      logActivity('group_created', `created the group "${newGroup.name}"`, newGroup.id, newGroup.name);
+      syncGroupToCloud(newGroup);
+      logActivity('group_created', `created the group "${newGroup.name}"`, newGroup.id, newGroup.name, undefined, undefined, newGroup.memberIds);
       return newGroup;
     },
-    [currentUser, groups, selectedCurrency, updateGroupsState, logActivity, uid]
+    [currentUser, groups, selectedCurrency, updateGroupsState, logActivity]
   );
 
   const updateGroup = useCallback(
     (group: Group) => {
       const updated = groups.map((g) => (g.id === group.id ? { ...group, updatedAt: Date.now() } : g));
       updateGroupsState(updated);
-      syncGroupToCloud(group, uid);
+      syncGroupToCloud(group);
     },
-    [groups, updateGroupsState, uid]
+    [groups, updateGroupsState]
   );
 
   const deleteGroup = useCallback(
@@ -200,6 +214,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const updatedGroup: Group = {
         ...group,
         members: [...group.members, member],
+        memberIds: [...group.memberIds, member.id],
         updatedAt: Date.now(),
       };
       updateGroup(updatedGroup);
@@ -218,53 +233,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const addExpense = useCallback(
-    (expenseData: Omit<Expense, 'id' | 'createdAt' | 'createdBy'>): Expense => {
+    (expenseData: Omit<Expense, 'id' | 'createdAt' | 'createdBy' | 'memberIds'>): Expense => {
       if (!currentUser) throw new Error('Must be signed in to add an expense');
+      const group = groups.find((g) => g.id === expenseData.groupId);
+      if (!group) throw new Error('Group not found');
+
       const newExpense: Expense = {
         ...expenseData,
         id: `exp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        createdAt: Date.now(),
-        createdBy: currentUser.id,
+        memberIds: group.memberIds,
       };
+
+      // Firestore does not accept undefined values
+      Object.keys(newExpense).forEach(
+        (key) => newExpense[key as keyof Expense] === undefined && delete newExpense[key as keyof Expense]
+      );
+
       const updated = [newExpense, ...expenses];
       updateExpensesState(updated);
-      syncExpenseToCloud(newExpense, uid);
-      const group = groups.find((g) => g.id === newExpense.groupId);
+      syncExpenseToCloud(newExpense);
       logActivity(
         'expense_added',
         `added "${newExpense.title}" (${newExpense.currency} ${newExpense.amount.toLocaleString()})`,
         newExpense.groupId,
-        group?.name,
+        group.name,
         newExpense.amount,
         newExpense.currency
       );
       return newExpense;
     },
-    [currentUser, expenses, groups, updateExpensesState, logActivity, uid]
+    [currentUser, expenses, groups, updateExpensesState, logActivity]
   );
 
   const updateExpense = useCallback(
     (expense: Expense) => {
       const updated = expenses.map((e) => (e.id === expense.id ? expense : e));
       updateExpensesState(updated);
-      syncExpenseToCloud(expense, uid);
+      syncExpenseToCloud(expense);
       const group = groups.find((g) => g.id === expense.groupId);
       logActivity('expense_updated', `updated "${expense.title}"`, expense.groupId, group?.name, expense.amount, expense.currency);
     },
-    [expenses, groups, updateExpensesState, logActivity, uid]
+    [expenses, groups, updateExpensesState, logActivity]
   );
 
   const deleteExpense = useCallback(
     (expenseId: string) => {
       const expense = expenses.find((e) => e.id === expenseId);
       updateExpensesState(expenses.filter((e) => e.id !== expenseId));
-      deleteExpenseFromCloud(expenseId, uid);
+      deleteExpenseFromCloud(expenseId);
       if (expense) {
         const group = groups.find((g) => g.id === expense.groupId);
         logActivity('expense_deleted', `deleted "${expense.title}"`, expense.groupId, group?.name);
       }
     },
-    [expenses, groups, updateExpensesState, logActivity, uid]
+    [expenses, groups, updateExpensesState, logActivity]
   );
 
   const recordSettlement = useCallback(
@@ -297,10 +319,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdBy: currentUser.id,
         isSettlement: true,
         settlementDetails: { from: data.fromId, to: data.toId, amount: data.amount, method: data.method },
+        memberIds: group?.memberIds || [currentUser.id],
       };
 
       updateExpensesState([settlementExpense, ...expenses]);
-      syncExpenseToCloud(settlementExpense, uid);
+      syncExpenseToCloud(settlementExpense);
       logActivity(
         'settlement_recorded',
         `paid ${group?.currency || selectedCurrency} ${data.amount.toLocaleString()} to ${toName} (${data.method.toUpperCase()})`,
@@ -311,7 +334,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       );
       return settlementExpense;
     },
-    [groups, selectedCurrency, currentUser, expenses, updateExpensesState, logActivity, uid]
+    [groups, selectedCurrency, currentUser, expenses, updateExpensesState, logActivity]
   );
 
   const getGroup = useCallback((groupId: string) => groups.find((g) => g.id === groupId), [groups]);
@@ -321,19 +344,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
   const getGroupMembers = useCallback((groupId: string) => groups.find((g) => g.id === groupId)?.members || [], [groups]);
 
-  const resetAllData = useCallback(() => {
+  const resetAllData = useCallback(async () => {
     if (!uid) return;
-    saveStoredGroups(uid, []);
-    saveStoredExpenses(uid, []);
-    saveStoredActivities(uid, []);
+    setIsAppLoading(true);
+    await wipeUserDataFromCloud(uid);
     setGroups([]);
     setExpenses([]);
     setActivities([]);
+    setIsAppLoading(false);
   }, [uid]);
 
   const expensesByGroup: Record<string, Expense[]> = {};
   groups.forEach((g) => { expensesByGroup[g.id] = expenses.filter((e) => e.groupId === g.id); });
   const financials = calculateUserFinancials(uid, groups, expensesByGroup);
+
+  if (isAppLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4">
+        <div className="w-12 h-12 border-4 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin mb-4" />
+        <p className="text-slate-400 font-medium animate-pulse">Syncing your data from the cloud...</p>
+      </div>
+    );
+  }
 
   return (
     <AppContext.Provider

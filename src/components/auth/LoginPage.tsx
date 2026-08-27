@@ -1,16 +1,36 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Wallet, Shield, Users2, BarChart3, ArrowRight, Zap } from 'lucide-react';
+import { Wallet, Shield, Users2, BarChart3, ArrowRight, Zap, Mail, Lock } from 'lucide-react';
 
 interface LoginPageProps {
   onGoogleSignIn: () => Promise<void>;
+  onEmailSignIn: (email: string, pass: string) => Promise<void>;
+  onEmailSignUp: (email: string, pass: string, name: string) => Promise<void>;
   isLoading?: boolean;
   error?: string | null;
 }
 
-export function LoginPage({ onGoogleSignIn, isLoading, error }: LoginPageProps) {
+export function LoginPage({ onGoogleSignIn, onEmailSignIn, onEmailSignUp, isLoading, error }: LoginPageProps) {
   const [signing, setSigning] = useState(false);
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [name, setName] = useState('');
+
+  const handleEmailSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSigning(true);
+    try {
+      if (mode === 'login') {
+        await onEmailSignIn(email, password);
+      } else {
+        await onEmailSignUp(email, password, name || email.split('@')[0]);
+      }
+    } catch {
+      setSigning(false);
+    }
+  };
 
   const handleSignIn = async () => {
     setSigning(true);
@@ -130,31 +150,108 @@ export function LoginPage({ onGoogleSignIn, isLoading, error }: LoginPageProps) 
             </p>
           </div>
 
-          {/* Google Sign-In Button */}
-          <div className="space-y-4">
+          {/* Tabs */}
+          <div className="flex p-1 bg-slate-900 rounded-2xl border border-slate-800">
             <button
-              id="google-signin-btn"
-              onClick={handleSignIn}
+              onClick={() => setMode('login')}
+              className={`flex-1 py-2 text-sm font-bold rounded-xl transition-all ${
+                mode === 'login' ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-slate-300'
+              }`}
+            >
+              Log In
+            </button>
+            <button
+              onClick={() => setMode('signup')}
+              className={`flex-1 py-2 text-sm font-bold rounded-xl transition-all ${
+                mode === 'signup' ? 'bg-slate-800 text-white shadow' : 'text-slate-400 hover:text-slate-300'
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
+
+          <form onSubmit={handleEmailSubmit} className="space-y-4">
+            {mode === 'signup' && (
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                  <Users2 className="h-5 w-5 text-slate-500" />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Your Name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full pl-11 pr-4 py-3.5 bg-slate-900/50 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors"
+                  required
+                />
+              </div>
+            )}
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                <Mail className="h-5 w-5 text-slate-500" />
+              </div>
+              <input
+                type="email"
+                placeholder="Email address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full pl-11 pr-4 py-3.5 bg-slate-900/50 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors"
+                required
+              />
+            </div>
+            <div className="relative">
+              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none">
+                <Lock className="h-5 w-5 text-slate-500" />
+              </div>
+              <input
+                type="password"
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full pl-11 pr-4 py-3.5 bg-slate-900/50 border border-slate-800 rounded-2xl text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors"
+                required
+              />
+            </div>
+
+            <button
+              type="submit"
               disabled={signing || isLoading}
-              className="w-full flex items-center justify-center gap-3.5 px-6 py-4 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-900 font-bold text-sm rounded-2xl shadow-lg hover:shadow-xl transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed group"
+              className="w-full flex items-center justify-center gap-3.5 px-6 py-4 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold text-sm rounded-2xl shadow-lg hover:shadow-xl transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {signing || isLoading ? (
                 <>
-                  <div className="w-5 h-5 border-2 border-slate-300 border-t-emerald-500 rounded-full animate-spin" />
-                  <span>Signing you in...</span>
+                  <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Processing...</span>
                 </>
               ) : (
-                <>
-                  <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.65v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.14z" />
-                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.24v3.15C3.26 21.36 7.33 24 12 24z" />
-                    <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.24C.45 8.15 0 9.99 0 12s.45 3.85 1.24 5.42l4.04-3.15z" />
-                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.24 6.58l4.04 3.15c.95-2.83 3.6-4.98 6.72-4.98z" />
-                  </svg>
-                  <span>Continue with Google</span>
-                  <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 group-hover:translate-x-1 transition-transform ml-auto" />
-                </>
+                <span>{mode === 'login' ? 'Sign In' : 'Create Account'}</span>
               )}
+            </button>
+          </form>
+
+          {/* Divider */}
+          <div className="relative flex items-center gap-3 mt-6 mb-4">
+            <div className="flex-1 h-px bg-slate-800" />
+            <span className="text-xs text-slate-500 font-medium">OR</span>
+            <div className="flex-1 h-px bg-slate-800" />
+          </div>
+
+          <div className="space-y-4">
+            {/* Google Sign-In Button */}
+            <button
+              id="google-signin-btn"
+              type="button"
+              onClick={handleSignIn}
+              disabled={signing || isLoading}
+              className="w-full flex items-center justify-center gap-3.5 px-6 py-3.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 text-white font-bold text-sm rounded-2xl transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed group"
+            >
+              <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.65v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.14z" />
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.24v3.15C3.26 21.36 7.33 24 12 24z" />
+                <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.24C.45 8.15 0 9.99 0 12s.45 3.85 1.24 5.42l4.04-3.15z" />
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.24 6.58l4.04 3.15c.95-2.83 3.6-4.98 6.72-4.98z" />
+              </svg>
+              <span>Continue with Google</span>
             </button>
 
             {/* Error Message */}
