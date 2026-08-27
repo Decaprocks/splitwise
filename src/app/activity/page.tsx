@@ -76,7 +76,7 @@ export default function ActivityPage() {
           {activities.map((act) => {
             const Icon = getActivityIcon(act.type);
             const colorClasses = getActivityColor(act.type);
-            const isMe = act.userId === currentUser.id;
+            const isMe = act.userId === currentUser!.id;
 
             const timeAgo = formatTimeAgo(act.createdAt);
 

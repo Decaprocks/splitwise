@@ -37,7 +37,7 @@ const COVER_IMAGES = [
 export function CreateGroupModal({ onClose }: CreateGroupModalProps) {
   const router = useRouter();
   const { createGroup, selectedCurrency } = useApp();
-  const { currentUser, allUsers } = useAuth();
+  const { currentUser } = useAuth();
 
   const [name, setName] = useState('');
   const [type, setType] = useState<GroupType>('trip');
@@ -45,12 +45,7 @@ export function CreateGroupModal({ onClose }: CreateGroupModalProps) {
   const [currency, setCurrency] = useState(selectedCurrency);
   const [coverImage, setCoverImage] = useState(COVER_IMAGES[0]);
 
-  // Initial members includes current user + option to select other friends
-  const otherUsers = allUsers.filter((u) => u.id !== currentUser.id);
-  const [selectedFriends, setSelectedFriends] = useState<string[]>(
-    otherUsers.slice(0, 2).map((u) => u.id)
-  );
-
+  const [selectedFriends] = useState<string[]>([]);
   const [customMemberName, setCustomMemberName] = useState('');
   const [customMemberEmail, setCustomMemberEmail] = useState('');
   const [customMembers, setCustomMembers] = useState<GroupMember[]>([]);
@@ -75,13 +70,7 @@ export function CreateGroupModal({ onClose }: CreateGroupModalProps) {
     setCustomMemberEmail('');
   };
 
-  const handleToggleFriend = (userId: string) => {
-    if (selectedFriends.includes(userId)) {
-      setSelectedFriends(selectedFriends.filter((id) => id !== userId));
-    } else {
-      setSelectedFriends([...selectedFriends, userId]);
-    }
-  };
+  const handleToggleFriend = (_userId: string) => {};
 
   const handleRemoveCustomMember = (id: string) => {
     setCustomMembers(customMembers.filter((m) => m.id !== id));
@@ -89,7 +78,7 @@ export function CreateGroupModal({ onClose }: CreateGroupModalProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim() || !currentUser) return;
 
     // Build members list
     const finalMembers: GroupMember[] = [
@@ -101,20 +90,6 @@ export function CreateGroupModal({ onClose }: CreateGroupModalProps) {
         color: '#10B981',
       },
     ];
-
-    // Add selected friends
-    selectedFriends.forEach((fId) => {
-      const u = allUsers.find((user) => user.id === fId);
-      if (u) {
-        finalMembers.push({
-          id: u.id,
-          name: u.name,
-          email: u.email,
-          avatar: u.avatar,
-          color: '#3B82F6',
-        });
-      }
-    });
 
     // Add custom members
     customMembers.forEach((m) => finalMembers.push(m));
@@ -257,53 +232,15 @@ export function CreateGroupModal({ onClose }: CreateGroupModalProps) {
             {/* Current user badge */}
             <div className="flex items-center gap-2 p-2 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800/40 mb-2">
               <img
-                src={currentUser.avatar}
-                alt={currentUser.name}
+                src={currentUser!.avatar}
+                alt={currentUser!.name}
                 className="w-6 h-6 rounded-full object-cover ring-1 ring-emerald-500"
               />
               <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300">
-                {currentUser.name} (You - Admin)
+                {currentUser!.name} (You - Admin)
               </span>
             </div>
 
-            {/* Friends list checkboxes */}
-            <div className="space-y-1.5 mb-3">
-              {otherUsers.map((friend) => {
-                const isSelected = selectedFriends.includes(friend.id);
-                return (
-                  <button
-                    key={friend.id}
-                    type="button"
-                    onClick={() => handleToggleFriend(friend.id)}
-                    className={`w-full flex items-center justify-between p-2 rounded-xl border text-left transition ${
-                      isSelected
-                        ? 'border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30'
-                        : 'border-slate-200 dark:border-slate-800 opacity-60'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <img
-                        src={friend.avatar}
-                        alt={friend.name}
-                        className="w-6 h-6 rounded-full object-cover"
-                      />
-                      <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                        {friend.name}
-                      </span>
-                    </div>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
-                        isSelected
-                          ? 'bg-emerald-500 text-white'
-                          : 'bg-slate-200 dark:bg-slate-700 text-slate-600'
-                      }`}
-                    >
-                      {isSelected ? 'Added' : '+ Add'}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
 
             {/* Custom members added */}
             {customMembers.length > 0 && (

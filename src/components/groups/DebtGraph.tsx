@@ -96,8 +96,8 @@ export function DebtGraph({ group, expenses }: DebtGraphProps) {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {debts.map((debt, idx) => {
-              const isPayerMe = debt.from.id === currentUser.id;
-              const isReceiverMe = debt.to.id === currentUser.id;
+              const isPayerMe = debt.from.id === currentUser!.id;
+              const isReceiverMe = debt.to.id === currentUser!.id;
 
               return (
                 <div
@@ -163,7 +163,7 @@ export function DebtGraph({ group, expenses }: DebtGraphProps) {
         </h4>
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
           {balances.map((b) => {
-            const isMe = b.member.id === currentUser.id;
+            const isMe = b.member.id === currentUser!.id;
             const isPositive = b.netBalance > 0.01;
             const isNegative = b.netBalance < -0.01;
 

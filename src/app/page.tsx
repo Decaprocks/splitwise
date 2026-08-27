@@ -54,7 +54,7 @@ export default function DashboardPage() {
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-xs font-semibold text-emerald-400 uppercase tracking-wider">
-                  Welcome back, {currentUser.name.split(' ')[0]} 👋
+                  Welcome back, {currentUser!.name.split(' ')[0]} 👋
                 </span>
               </div>
               <div className="text-xs text-slate-400">Total Net Balance</div>

@@ -2,18 +2,21 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserProfile } from '@/lib/types';
-import { DEMO_USERS } from '@/lib/mock-data';
-import { loadCurrentUser, saveCurrentUser, loadStoredUsers, saveStoredUsers } from '@/lib/storage';
 import { auth, googleProvider, isFirebaseConfigured } from '@/lib/firebase';
-import { signInWithPopup, signOut as fbSignOut, onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
+import {
+  signInWithPopup,
+  signOut as fbSignOut,
+  onAuthStateChanged,
+  User as FirebaseUser,
+} from 'firebase/auth';
+import { LoginPage } from '@/components/auth/LoginPage';
 
 interface AuthContextType {
-  currentUser: UserProfile;
-  allUsers: UserProfile[];
-  isGoogleAuthEnabled: boolean;
+  currentUser: UserProfile | null;
+  isAuthenticated: boolean;
   isLoading: boolean;
+  authError: string | null;
   signInWithGoogle: () => Promise<void>;
-  switchUser: (userId: string) => void;
   updateProfile: (updated: Partial<UserProfile>) => void;
   signOut: () => Promise<void>;
   addNewUser: (name: string, email: string) => UserProfile;
@@ -21,151 +24,173 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function firebaseUserToProfile(fbUser: FirebaseUser): UserProfile {
+  return {
+    id: fbUser.uid,
+    name: fbUser.displayName || fbUser.email?.split('@')[0] || 'User',
+    email: fbUser.email || '',
+    avatar:
+      fbUser.photoURL ||
+      `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(
+        fbUser.displayName || fbUser.email || 'user'
+      )}&backgroundColor=10B981`,
+    currency: 'INR',
+    createdAt: Date.now(),
+  };
+}
+
+function loadProfileOverrides(uid: string): Partial<UserProfile> {
+  try {
+    const raw = localStorage.getItem(`profile_overrides_${uid}`);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveProfileOverrides(uid: string, overrides: Partial<UserProfile>) {
+  try {
+    localStorage.setItem(`profile_overrides_${uid}`, JSON.stringify(overrides));
+  } catch {}
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [currentUser, setCurrentUser] = useState<UserProfile>(DEMO_USERS[0]);
-  const [allUsers, setAllUsers] = useState<UserProfile[]>(DEMO_USERS);
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [isSigning, setIsSigning] = useState(false);
 
   useEffect(() => {
-    // Load initial stored users and current user
-    const users = loadStoredUsers();
-    const current = loadCurrentUser();
-    setAllUsers(users);
-    setCurrentUser(current);
-    setIsLoading(false);
-
-    // If Firebase Auth is enabled, listen for live auth state
-    if (isFirebaseConfigured && auth) {
-      const unsubscribe = onAuthStateChanged(auth, (fbUser: FirebaseUser | null) => {
-        if (fbUser) {
-          const matching = users.find((u) => u.email.toLowerCase() === fbUser.email?.toLowerCase());
-          if (matching) {
-            setCurrentUser(matching);
-            saveCurrentUser(matching);
-          } else {
-            const newUser: UserProfile = {
-              id: fbUser.uid,
-              name: fbUser.displayName || fbUser.email?.split('@')[0] || 'User',
-              email: fbUser.email || '',
-              avatar:
-                fbUser.photoURL ||
-                `https://api.dicebear.com/7.x/avataaars/svg?seed=${fbUser.email || 'user'}`,
-              currency: 'INR',
-              createdAt: Date.now(),
-            };
-            const updatedUsers = [newUser, ...users.filter((u) => u.id !== newUser.id)];
-            setAllUsers(updatedUsers);
-            saveStoredUsers(updatedUsers);
-            setCurrentUser(newUser);
-            saveCurrentUser(newUser);
-          }
-        }
-      });
-      return () => unsubscribe();
+    if (!isFirebaseConfigured || !auth) {
+      // If Firebase is not configured, stay on login screen with an informational message
+      setIsLoading(false);
+      return;
     }
+
+    const unsubscribe = onAuthStateChanged(auth, (fbUser: FirebaseUser | null) => {
+      if (fbUser) {
+        // Merge base Firebase profile with any user-saved overrides (name, currency, etc.)
+        const base = firebaseUserToProfile(fbUser);
+        const overrides = loadProfileOverrides(fbUser.uid);
+        setCurrentUser({ ...base, ...overrides });
+      } else {
+        setCurrentUser(null);
+      }
+      setIsLoading(false);
+    });
+
+    return () => unsubscribe();
   }, []);
 
   const signInWithGoogle = async () => {
-    if (isFirebaseConfigured && auth && googleProvider) {
-      try {
-        const result = await signInWithPopup(auth, googleProvider);
-        const fbUser = result.user;
-        const newUser: UserProfile = {
-          id: fbUser.uid,
-          name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Google User',
-          email: fbUser.email || '',
-          avatar:
-            fbUser.photoURL ||
-            `https://api.dicebear.com/7.x/avataaars/svg?seed=${fbUser.email || 'user'}`,
-          currency: 'INR',
-          createdAt: Date.now(),
-        };
+    setAuthError(null);
+    setIsSigning(true);
 
-        const updatedUsers = [newUser, ...allUsers.filter((u) => u.id !== newUser.id)];
-        setAllUsers(updatedUsers);
-        saveStoredUsers(updatedUsers);
-        setCurrentUser(newUser);
-        saveCurrentUser(newUser);
-      } catch (err: any) {
-        console.error('Google Sign-In Error:', err);
-        alert('Google Sign-In failed or was closed. You can continue using demo mode!');
-      }
-    } else {
-      // Demo Google Sign-In Simulation
-      const simulatedGoogleUser: UserProfile = {
-        id: `google_${Date.now()}`,
-        name: 'Dhruv (Gmail Sign-In)',
-        email: 'dhruv.google@gmail.com',
-        avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&q=80',
-        currency: 'INR',
-        upiId: 'dhruv@okaxis',
-        createdAt: Date.now(),
-      };
-      const updatedUsers = [simulatedGoogleUser, ...allUsers];
-      setAllUsers(updatedUsers);
-      saveStoredUsers(updatedUsers);
-      setCurrentUser(simulatedGoogleUser);
-      saveCurrentUser(simulatedGoogleUser);
+    if (!isFirebaseConfigured || !auth || !googleProvider) {
+      setAuthError(
+        'Firebase is not configured. Please add your Firebase environment variables to enable Google Sign-In.'
+      );
+      setIsSigning(false);
+      return;
     }
-  };
 
-  const switchUser = (userId: string) => {
-    const found = allUsers.find((u) => u.id === userId);
-    if (found) {
-      setCurrentUser(found);
-      saveCurrentUser(found);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      // onAuthStateChanged will handle setting currentUser automatically
+    } catch (err: unknown) {
+      const code = (err as { code?: string })?.code;
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        // User closed the popup — not an error
+      } else if (code === 'auth/popup-blocked') {
+        setAuthError('Popup was blocked by your browser. Please allow popups for this site.');
+      } else {
+        setAuthError('Sign-in failed. Please try again.');
+        console.error('Google Sign-In Error:', err);
+      }
+    } finally {
+      setIsSigning(false);
     }
   };
 
   const updateProfile = (updated: Partial<UserProfile>) => {
-    const updatedUser = { ...currentUser, ...updated };
-    setCurrentUser(updatedUser);
-    saveCurrentUser(updatedUser);
-
-    const updatedList = allUsers.map((u) => (u.id === updatedUser.id ? updatedUser : u));
-    setAllUsers(updatedList);
-    saveStoredUsers(updatedList);
+    if (!currentUser) return;
+    const merged = { ...currentUser, ...updated };
+    setCurrentUser(merged);
+    // Persist only the overrides (not the Firebase-sourced fields)
+    const overrides: Partial<UserProfile> = {};
+    const overridableKeys: (keyof UserProfile)[] = ['name', 'currency', 'upiId'];
+    for (const key of overridableKeys) {
+      if (updated[key] !== undefined) {
+        // @ts-expect-error dynamic key assignment
+        overrides[key] = updated[key];
+      }
+    }
+    saveProfileOverrides(currentUser.id, { ...loadProfileOverrides(currentUser.id), ...overrides });
   };
 
   const addNewUser = (name: string, email: string): UserProfile => {
-    const colors = ['#10B981', '#3B82F6', '#EC4899', '#8B5CF6', '#F59E0B', '#06B6D4'];
-    const randomColor = colors[Math.floor(Math.random() * colors.length)];
-    const id = `user_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-    const avatar = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=${randomColor.replace('#', '')}`;
-
-    const newUser: UserProfile = {
-      id,
-      name,
-      email,
-      avatar,
-      currency: currentUser.currency || 'INR',
-      createdAt: Date.now(),
-    };
-
-    const updated = [...allUsers, newUser];
-    setAllUsers(updated);
-    saveStoredUsers(updated);
-    return newUser;
+    const id = `contact_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+    const avatar = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(name)}&backgroundColor=10B981`;
+    return { id, name, email, avatar, currency: currentUser?.currency || 'INR', createdAt: Date.now() };
   };
 
   const signOut = async () => {
     if (isFirebaseConfigured && auth) {
-      await fbSignOut(auth);
+      try {
+        await fbSignOut(auth);
+      } catch (err) {
+        console.error('Sign-out error:', err);
+      }
     }
-    // Default to first demo user
-    setCurrentUser(DEMO_USERS[0]);
-    saveCurrentUser(DEMO_USERS[0]);
+    setCurrentUser(null);
   };
+
+  const isAuthenticated = currentUser !== null;
+
+  // Show full-screen loading spinner while Firebase resolves the session
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-12 h-12 border-4 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin" />
+          <p className="text-sm text-slate-500">Restoring your session…</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Gate the entire app behind auth — show Login if not signed in
+  if (!isAuthenticated) {
+    return (
+      <AuthContext.Provider
+        value={{
+          currentUser: null,
+          isAuthenticated: false,
+          isLoading: false,
+          authError,
+          signInWithGoogle,
+          updateProfile,
+          signOut,
+          addNewUser,
+        }}
+      >
+        <LoginPage
+          onGoogleSignIn={signInWithGoogle}
+          isLoading={isSigning}
+          error={authError}
+        />
+      </AuthContext.Provider>
+    );
+  }
 
   return (
     <AuthContext.Provider
       value={{
         currentUser,
-        allUsers,
-        isGoogleAuthEnabled: isFirebaseConfigured,
-        isLoading,
+        isAuthenticated: true,
+        isLoading: false,
+        authError,
         signInWithGoogle,
-        switchUser,
         updateProfile,
         signOut,
         addNewUser,

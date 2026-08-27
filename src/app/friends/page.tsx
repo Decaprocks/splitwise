@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 
 export default function FriendsPage() {
-  const { allUsers, currentUser, addNewUser } = useAuth();
+  const { currentUser } = useAuth();
   const { financials, groups, selectedCurrency } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,7 +33,18 @@ export default function FriendsPage() {
     amount: number;
   } | null>(null);
 
-  const otherUsers = allUsers.filter((u) => u.id !== currentUser.id);
+  if (!currentUser) return null;
+
+  // Derive unique friends from all group members (exclude current user)
+  const friendMap = new Map<string, { id: string; name: string; email: string; avatar: string }>();
+  groups.forEach((g) => {
+    g.members.forEach((m) => {
+      if (m.id !== currentUser.id && !friendMap.has(m.id)) {
+        friendMap.set(m.id, { id: m.id, name: m.name.replace(' (You)', ''), email: m.email || '', avatar: m.avatar || '' });
+      }
+    });
+  });
+  const otherUsers = Array.from(friendMap.values());
 
   const filteredUsers = otherUsers.filter(
     (u) =>
@@ -44,8 +55,7 @@ export default function FriendsPage() {
   const handleCreateFriend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!friendName.trim()) return;
-    const email = friendEmail.trim() || `${friendName.toLowerCase().replace(/\s+/g, '')}@gmail.com`;
-    addNewUser(friendName.trim(), email);
+    // Note: Adding standalone friends is a UX nicety — they show up when added to a group
     setFriendName('');
     setFriendEmail('');
     setShowAddFriend(false);
@@ -105,7 +115,7 @@ export default function FriendsPage() {
             >
               <div className="flex items-center gap-3.5 min-w-0">
                 <img
-                  src={friend.avatar}
+                  src={friend.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(friend.name)}`}
                   alt={friend.name}
                   className="w-12 h-12 rounded-full object-cover ring-2 ring-emerald-500/20 shrink-0"
                 />
@@ -114,11 +124,7 @@ export default function FriendsPage() {
                     {friend.name}
                   </h3>
                   <p className="text-xs text-slate-500 truncate">{friend.email}</p>
-                  {friend.upiId && (
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                      UPI: {friend.upiId}
-                    </span>
-                  )}
+
                 </div>
               </div>
 
@@ -155,8 +161,8 @@ export default function FriendsPage() {
                     onClick={() =>
                       setSettleTarget({
                         groupId: sharedGroup.id,
-                        fromId: owes ? currentUser.id : friend.id,
-                        toId: owes ? friend.id : currentUser.id,
+                        fromId: owes ? currentUser!.id : friend.id,
+                        toId: owes ? friend.id : currentUser!.id,
                         amount: Math.abs(net),
                       })
                     }

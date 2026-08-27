@@ -13,27 +13,11 @@ interface AddMemberModalProps {
 
 export function AddMemberModal({ groupId, onClose }: AddMemberModalProps) {
   const { getGroup, addMemberToGroup } = useApp();
-  const { allUsers } = useAuth();
   const group = getGroup(groupId);
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [copied, setCopied] = useState(false);
-
-  const existingMemberIds = group?.members.map((m) => m.id) || [];
-  const availableFriends = allUsers.filter((u) => !existingMemberIds.includes(u.id));
-
-  const handleAddFriend = (user: (typeof allUsers)[0]) => {
-    const member: GroupMember = {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      avatar: user.avatar,
-      color: '#3B82F6',
-    };
-    addMemberToGroup(groupId, member);
-    onClose();
-  };
 
   const handleCreateNewMember = (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,40 +67,6 @@ export function AddMemberModal({ groupId, onClose }: AddMemberModalProps) {
         </div>
 
         <div className="p-5 space-y-4">
-          {/* Quick Add Existing Friends */}
-          {availableFriends.length > 0 && (
-            <div>
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-                Quick Add Friends
-              </div>
-              <div className="space-y-1.5">
-                {availableFriends.map((friend) => (
-                  <button
-                    key={friend.id}
-                    onClick={() => handleAddFriend(friend)}
-                    className="w-full flex items-center justify-between p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-emerald-500 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/30 text-left transition"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <img
-                        src={friend.avatar}
-                        alt={friend.name}
-                        className="w-8 h-8 rounded-full object-cover"
-                      />
-                      <div>
-                        <div className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                          {friend.name}
-                        </div>
-                        <div className="text-[10px] text-slate-500">{friend.email}</div>
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                      + Add
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
 
           {/* Or Enter Custom Details */}
           <form onSubmit={handleCreateNewMember} className="space-y-3 pt-1">

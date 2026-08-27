@@ -21,7 +21,8 @@ import { AddExpenseModal } from '../modals/AddExpenseModal';
 import { CreateGroupModal } from '../modals/CreateGroupModal';
 
 export function Navbar() {
-  const { currentUser, isGoogleAuthEnabled, signInWithGoogle } = useAuth();
+  const { currentUser } = useAuth();
+  if (!currentUser) return null;
   const { selectedCurrency, setSelectedCurrency } = useApp();
   const [showUserModal, setShowUserModal] = useState(false);
   const [showAddExpense, setShowAddExpense] = useState(false);
@@ -140,14 +141,15 @@ export function Navbar() {
             >
               <div className="w-7 h-7 rounded-full overflow-hidden ring-2 ring-emerald-500/40 group-hover:ring-emerald-500 transition">
                 <img
-                  src={currentUser.avatar}
-                  alt={currentUser.name}
+                  src={currentUser!.avatar}
+                  alt={currentUser!.name}
+                  referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
               </div>
               <div className="hidden lg:flex flex-col text-left">
                 <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate max-w-[100px]">
-                  {currentUser.name.split(' ')[0]}
+                  {currentUser!.name.split(' ')[0]}
                 </span>
               </div>
               <ChevronDown className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-500 transition" />

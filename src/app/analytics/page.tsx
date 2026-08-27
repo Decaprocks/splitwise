@@ -16,16 +16,17 @@ import Link from 'next/link';
 
 export default function AnalyticsPage() {
   const { expenses, groups, selectedCurrency } = useApp();
-  const { allUsers } = useAuth();
 
-  // All unique members across groups
-  const allMembers = allUsers.map((u) => ({
-    id: u.id,
-    name: u.name,
-    email: u.email,
-    avatar: u.avatar,
-    color: '#10B981',
-  }));
+  // Derive all unique members across all groups
+  const memberMap = new Map<string, { id: string; name: string; email: string; avatar: string; color: string }>();
+  groups.forEach((g) => {
+    g.members.forEach((m) => {
+      if (!memberMap.has(m.id)) {
+        memberMap.set(m.id, { id: m.id, name: m.name.replace(' (You)', ''), email: m.email || '', avatar: m.avatar || '', color: m.color || '#10B981' });
+      }
+    });
+  });
+  const allMembers = Array.from(memberMap.values());
 
   const totalAllSpend = expenses
     .filter((e) => !e.isSettlement)

@@ -41,10 +41,10 @@ export function SettleUpModal({
   const currency = group?.currency || selectedCurrency;
 
   const [fromId, setFromId] = useState<string>(
-    defaultPayerId || (members[0]?.id === currentUser.id && members[1] ? members[1].id : currentUser.id)
+    defaultPayerId || (members[0]?.id === currentUser!.id && members[1] ? members[1].id : currentUser!.id)
   );
   const [toId, setToId] = useState<string>(
-    defaultReceiverId || (fromId === currentUser.id && members[1] ? members[1].id : currentUser.id)
+    defaultReceiverId || (fromId === currentUser!.id && members[1] ? members[1].id : currentUser!.id)
   );
   const [amountStr, setAmountStr] = useState<string>(
     defaultAmount > 0 ? defaultAmount.toString() : ''

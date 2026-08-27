@@ -46,7 +46,7 @@ export function AddExpenseModal({ groupId: defaultGroupId, onClose }: AddExpense
   const [amountStr, setAmountStr] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('food');
   const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [paidBy, setPaidBy] = useState<string>(currentUser.id);
+  const [paidBy, setPaidBy] = useState<string>(currentUser!.id);
   const [splitType, setSplitType] = useState<SplitType>('equal');
   const [notes, setNotes] = useState('');
 
@@ -70,10 +70,10 @@ export function AddExpenseModal({ groupId: defaultGroupId, onClose }: AddExpense
       setShares(initialShares);
 
       // Default paidBy to current user if in group, else first member
-      const hasUser = memberIds.includes(currentUser.id);
-      setPaidBy(hasUser ? currentUser.id : memberIds[0] || '');
+      const hasUser = memberIds.includes(currentUser!.id);
+      setPaidBy(hasUser ? currentUser!.id : memberIds[0] || '');
     }
-  }, [selectedGroupId, activeGroup, currentUser.id]);
+  }, [selectedGroupId, activeGroup, currentUser!.id]);
 
   const numericAmount = parseFloat(amountStr) || 0;
   const currency = activeGroup?.currency || selectedCurrency;
@@ -329,7 +329,7 @@ export function AddExpenseModal({ groupId: defaultGroupId, onClose }: AddExpense
               >
                 {activeGroup?.members.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} {m.id === currentUser.id ? '(You)' : ''}
+                    {m.name} {m.id === currentUser!.id ? '(You)' : ''}
                   </option>
                 ))}
               </select>

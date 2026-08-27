@@ -58,7 +58,7 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
   }
 
   const memberBalances = calculateMemberBalances(group.members, expenses);
-  const userBalance = memberBalances.find((b) => b.member.id === currentUser.id);
+  const userBalance = memberBalances.find((b) => b.member.id === currentUser!.id);
   const userNet = userBalance ? userBalance.netBalance : 0;
   const isUserOwed = userNet > 0.01;
   const doesUserOwe = userNet < -0.01;
@@ -333,7 +333,7 @@ export default function GroupDetailPage({ params }: { params: Promise<{ id: stri
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {memberBalances.map((item) => {
-                const isMe = item.member.id === currentUser.id;
+                const isMe = item.member.id === currentUser!.id;
                 const isPositive = item.netBalance > 0.01;
                 const isNegative = item.netBalance < -0.01;
 

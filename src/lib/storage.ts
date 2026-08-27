@@ -1,5 +1,4 @@
-import { Group, Expense, ActivityItem, UserProfile, GroupMember } from './types';
-import { INITIAL_GROUPS, INITIAL_EXPENSES, INITIAL_ACTIVITIES, DEMO_USERS } from './mock-data';
+import { Group, Expense, ActivityItem } from './types';
 import { db, isFirebaseConfigured } from './firebase';
 import {
   collection,
@@ -9,187 +8,116 @@ import {
   deleteDoc,
   query,
   where,
-  orderBy,
 } from 'firebase/firestore';
 
-const STORAGE_KEYS = {
-  GROUPS: 'splitwise_app_groups_v1',
-  EXPENSES: 'splitwise_app_expenses_v1',
-  ACTIVITIES: 'splitwise_app_activities_v1',
-  CURRENT_USER: 'splitwise_app_current_user_v1',
-  ALL_USERS: 'splitwise_app_all_users_v1',
-};
-
-// Memory fallback for SSR
-let memoryGroups: Group[] = [...INITIAL_GROUPS];
-let memoryExpenses: Expense[] = [...INITIAL_EXPENSES];
-let memoryActivities: ActivityItem[] = [...INITIAL_ACTIVITIES];
-let memoryUsers: UserProfile[] = [...DEMO_USERS];
+// Storage keys are now namespaced per user UID so different Google accounts
+// on the same device never see each other's data.
+function keys(uid: string) {
+  return {
+    GROUPS: `sw_groups_${uid}`,
+    EXPENSES: `sw_expenses_${uid}`,
+    ACTIVITIES: `sw_activities_${uid}`,
+  };
+}
 
 function isBrowser(): boolean {
   return typeof window !== 'undefined';
 }
 
-export function loadStoredGroups(): Group[] {
-  if (!isBrowser()) return memoryGroups;
+function readLS<T>(key: string, fallback: T): T {
+  if (!isBrowser()) return fallback;
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.GROUPS);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.GROUPS, JSON.stringify(INITIAL_GROUPS));
-      return INITIAL_GROUPS;
-    }
-    return JSON.parse(raw);
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
-    return INITIAL_GROUPS;
+    return fallback;
   }
 }
 
-export function saveStoredGroups(groups: Group[]): void {
-  memoryGroups = groups;
-  if (isBrowser()) {
-    try {
-      localStorage.setItem(STORAGE_KEYS.GROUPS, JSON.stringify(groups));
-    } catch (e) {
-      console.error('Failed to save groups to localStorage:', e);
-    }
-  }
-}
-
-export function loadStoredExpenses(): Expense[] {
-  if (!isBrowser()) return memoryExpenses;
+function writeLS(key: string, value: unknown): void {
+  if (!isBrowser()) return;
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.EXPENSES);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(INITIAL_EXPENSES));
-      return INITIAL_EXPENSES;
-    }
-    return JSON.parse(raw);
-  } catch {
-    return INITIAL_EXPENSES;
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    console.error('localStorage write error:', e);
   }
 }
 
-export function saveStoredExpenses(expenses: Expense[]): void {
-  memoryExpenses = expenses;
-  if (isBrowser()) {
-    try {
-      localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(expenses));
-    } catch (e) {
-      console.error('Failed to save expenses to localStorage:', e);
-    }
-  }
+// ─── Groups ────────────────────────────────────────────────────────────────
+
+export function loadStoredGroups(uid: string): Group[] {
+  return readLS<Group[]>(keys(uid).GROUPS, []);
 }
 
-export function loadStoredActivities(): ActivityItem[] {
-  if (!isBrowser()) return memoryActivities;
+export function saveStoredGroups(uid: string, groups: Group[]): void {
+  writeLS(keys(uid).GROUPS, groups);
+}
+
+// ─── Expenses ──────────────────────────────────────────────────────────────
+
+export function loadStoredExpenses(uid: string): Expense[] {
+  return readLS<Expense[]>(keys(uid).EXPENSES, []);
+}
+
+export function saveStoredExpenses(uid: string, expenses: Expense[]): void {
+  writeLS(keys(uid).EXPENSES, expenses);
+}
+
+// ─── Activities ────────────────────────────────────────────────────────────
+
+export function loadStoredActivities(uid: string): ActivityItem[] {
+  return readLS<ActivityItem[]>(keys(uid).ACTIVITIES, []);
+}
+
+export function saveStoredActivities(uid: string, activities: ActivityItem[]): void {
+  writeLS(keys(uid).ACTIVITIES, activities);
+}
+
+// ─── Firestore Cloud Sync ──────────────────────────────────────────────────
+
+export async function syncGroupToCloud(group: Group, ownerUid: string): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.ACTIVITIES);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.ACTIVITIES, JSON.stringify(INITIAL_ACTIVITIES));
-      return INITIAL_ACTIVITIES;
-    }
-    return JSON.parse(raw);
-  } catch {
-    return INITIAL_ACTIVITIES;
+    await setDoc(doc(db, 'users', ownerUid, 'groups', group.id), group, { merge: true });
+  } catch (err) {
+    console.error('Firebase group sync error:', err);
   }
 }
 
-export function saveStoredActivities(activities: ActivityItem[]): void {
-  memoryActivities = activities;
-  if (isBrowser()) {
-    try {
-      localStorage.setItem(STORAGE_KEYS.ACTIVITIES, JSON.stringify(activities));
-    } catch (e) {
-      console.error('Failed to save activities to localStorage:', e);
-    }
-  }
-}
-
-export function loadStoredUsers(): UserProfile[] {
-  if (!isBrowser()) return memoryUsers;
+export async function syncExpenseToCloud(expense: Expense, ownerUid: string): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.ALL_USERS);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.ALL_USERS, JSON.stringify(DEMO_USERS));
-      return DEMO_USERS;
-    }
-    return JSON.parse(raw);
-  } catch {
-    return DEMO_USERS;
+    await setDoc(doc(db, 'users', ownerUid, 'expenses', expense.id), expense, { merge: true });
+  } catch (err) {
+    console.error('Firebase expense sync error:', err);
   }
 }
 
-export function saveStoredUsers(users: UserProfile[]): void {
-  memoryUsers = users;
-  if (isBrowser()) {
-    try {
-      localStorage.setItem(STORAGE_KEYS.ALL_USERS, JSON.stringify(users));
-    } catch (e) {
-      console.error('Failed to save users to localStorage:', e);
-    }
-  }
-}
-
-export function loadCurrentUser(): UserProfile {
-  const users = loadStoredUsers();
-  if (!isBrowser()) return users[0];
+export async function deleteExpenseFromCloud(expenseId: string, ownerUid: string): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.CURRENT_USER);
-    if (raw) return JSON.parse(raw);
-    localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(users[0]));
-    return users[0];
+    await deleteDoc(doc(db, 'users', ownerUid, 'expenses', expenseId));
+  } catch (err) {
+    console.error('Firebase expense delete error:', err);
+  }
+}
+
+export async function loadGroupsFromCloud(ownerUid: string): Promise<Group[]> {
+  if (!isFirebaseConfigured || !db) return [];
+  try {
+    const snap = await getDocs(collection(db, 'users', ownerUid, 'groups'));
+    return snap.docs.map((d) => d.data() as Group);
   } catch {
-    return users[0];
+    return [];
   }
 }
 
-export function saveCurrentUser(user: UserProfile): void {
-  if (isBrowser()) {
-    try {
-      localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(user));
-    } catch (e) {
-      console.error('Failed to save current user:', e);
-    }
-  }
-}
-
-export function resetToDemoData(): void {
-  if (isBrowser()) {
-    localStorage.setItem(STORAGE_KEYS.GROUPS, JSON.stringify(INITIAL_GROUPS));
-    localStorage.setItem(STORAGE_KEYS.EXPENSES, JSON.stringify(INITIAL_EXPENSES));
-    localStorage.setItem(STORAGE_KEYS.ACTIVITIES, JSON.stringify(INITIAL_ACTIVITIES));
-    localStorage.setItem(STORAGE_KEYS.ALL_USERS, JSON.stringify(DEMO_USERS));
-    localStorage.setItem(STORAGE_KEYS.CURRENT_USER, JSON.stringify(DEMO_USERS[0]));
-  }
-}
-
-// Data operation helpers
-export async function syncGroupToCloud(group: Group): Promise<void> {
-  if (isFirebaseConfigured && db) {
-    try {
-      await setDoc(doc(db, 'groups', group.id), group, { merge: true });
-    } catch (err) {
-      console.error('Firebase group sync error:', err);
-    }
-  }
-}
-
-export async function syncExpenseToCloud(expense: Expense): Promise<void> {
-  if (isFirebaseConfigured && db) {
-    try {
-      await setDoc(doc(db, 'expenses', expense.id), expense, { merge: true });
-    } catch (err) {
-      console.error('Firebase expense sync error:', err);
-    }
-  }
-}
-
-export async function deleteExpenseFromCloud(expenseId: string): Promise<void> {
-  if (isFirebaseConfigured && db) {
-    try {
-      await deleteDoc(doc(db, 'expenses', expenseId));
-    } catch (err) {
-      console.error('Firebase expense delete error:', err);
-    }
+export async function loadExpensesFromCloud(ownerUid: string): Promise<Expense[]> {
+  if (!isFirebaseConfigured || !db) return [];
+  try {
+    const snap = await getDocs(collection(db, 'users', ownerUid, 'expenses'));
+    return snap.docs.map((d) => d.data() as Expense);
+  } catch {
+    return [];
   }
 }

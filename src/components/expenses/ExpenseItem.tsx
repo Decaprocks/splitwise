@@ -56,10 +56,10 @@ export function ExpenseItem({ expense, members, currency: customCurr, onOpenDeta
     : CATEGORY_ICONS[expense.category] || Receipt;
 
   const payer = members.find((m) => m.id === expense.paidBy);
-  const isPayerCurrentUser = expense.paidBy === currentUser.id;
+  const isPayerCurrentUser = expense.paidBy === currentUser!.id;
 
   // Calculate user's share
-  const userSplit = expense.splits.find((s) => s.userId === currentUser.id);
+  const userSplit = expense.splits.find((s) => s.userId === currentUser!.id);
   const userShare = userSplit ? userSplit.amount : 0;
 
   // Compute what user lent or borrowed
@@ -68,8 +68,8 @@ export function ExpenseItem({ expense, members, currency: customCurr, onOpenDeta
   let involvementType: 'lent' | 'borrowed' | 'none' = 'none';
 
   if (expense.isSettlement && expense.settlementDetails) {
-    const isFromMe = expense.settlementDetails.from === currentUser.id;
-    const isToMe = expense.settlementDetails.to === currentUser.id;
+    const isFromMe = expense.settlementDetails.from === currentUser!.id;
+    const isToMe = expense.settlementDetails.to === currentUser!.id;
     if (isFromMe) {
       involvementType = 'borrowed';
       userInvolvementText = 'You paid';
