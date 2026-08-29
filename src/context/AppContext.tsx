@@ -11,6 +11,7 @@ import {
   deleteExpenseFromCloud,
   syncActivityToCloud,
   wipeUserDataFromCloud,
+  createInviteDoc,
 } from '@/lib/storage';
 import { useAuth } from './AuthContext';
 import { calculateUserFinancials } from '@/lib/debt-simplifier';
@@ -96,6 +97,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         if (patched) {
           syncGroupToCloud(g); // persist the patch back
+        }
+        // Ensure an invite doc exists for every group
+        if (g.inviteCode) {
+          createInviteDoc(g.inviteCode, g.id);
         }
         return g;
       });
@@ -199,6 +204,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const updated = [newGroup, ...groups];
       updateGroupsState(updated);
       syncGroupToCloud(newGroup);
+      createInviteDoc(newGroup.inviteCode, newGroup.id);
       logActivity('group_created', `created the group "${newGroup.name}"`, newGroup.id, newGroup.name, undefined, undefined, newGroup.memberIds);
       return newGroup;
     },

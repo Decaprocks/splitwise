@@ -3,13 +3,76 @@ import { db, isFirebaseConfigured } from './firebase';
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   setDoc,
   deleteDoc,
+  updateDoc,
+  arrayUnion,
   writeBatch,
   query,
   where
 } from 'firebase/firestore';
+
+// ─── Public Invite Code Helpers ────────────────────────────────────────────
+
+/** Write an invite code → groupId mapping to the public 'invites' collection */
+export async function createInviteDoc(inviteCode: string, groupId: string): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await setDoc(doc(db, 'invites', inviteCode), { groupId, createdAt: Date.now() });
+  } catch (err) {
+    console.error('Firebase invite create error:', err);
+  }
+}
+
+/** Look up a group ID from an invite code (readable by any authenticated user) */
+export async function lookupInviteCode(code: string): Promise<string | null> {
+  if (!isFirebaseConfigured || !db) return null;
+  try {
+    const snap = await getDoc(doc(db, 'invites', code));
+    if (snap.exists()) {
+      return (snap.data() as { groupId: string }).groupId;
+    }
+    return null;
+  } catch (err) {
+    console.error('Firebase invite lookup error:', err);
+    return null;
+  }
+}
+
+/** Fetch a single group by its document ID */
+export async function getGroupById(groupId: string): Promise<Group | null> {
+  if (!isFirebaseConfigured || !db) return null;
+  try {
+    const snap = await getDoc(doc(db, 'groups', groupId));
+    if (snap.exists()) {
+      return snap.data() as Group;
+    }
+    return null;
+  } catch (err) {
+    console.error('Firebase group fetch error:', err);
+    return null;
+  }
+}
+
+/** Add a user to a group's members and memberIds arrays directly in Firestore */
+export async function addUserToGroupInCloud(
+  groupId: string,
+  member: { id: string; name: string; email: string; avatar: string; color: string },
+  memberIds: string[]
+): Promise<void> {
+  if (!isFirebaseConfigured || !db) return;
+  try {
+    await updateDoc(doc(db, 'groups', groupId), {
+      members: arrayUnion(member),
+      memberIds: arrayUnion(member.id),
+      updatedAt: Date.now(),
+    });
+  } catch (err) {
+    console.error('Firebase add user to group error:', err);
+  }
+}
 
 // ─── Firestore Cloud Sync ──────────────────────────────────────────────────
 
