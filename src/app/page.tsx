@@ -8,6 +8,7 @@ import { formatCurrency } from '@/lib/currencies';
 import { ExpenseItem } from '@/components/expenses/ExpenseItem';
 import { AddExpenseModal } from '@/components/modals/AddExpenseModal';
 import { CreateGroupModal } from '@/components/modals/CreateGroupModal';
+import { JoinGroupModal } from '@/components/modals/JoinGroupModal';
 import { SettleUpModal } from '@/components/modals/SettleUpModal';
 import {
   TrendingUp,
@@ -29,6 +30,7 @@ export default function DashboardPage() {
 
   const [showAddExpense, setShowAddExpense] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [showJoinGroup, setShowJoinGroup] = useState(false);
   const [showSettleModal, setShowSettleModal] = useState(false);
 
   const { totalYouAreOwed, totalYouOwe, netBalance, groupBalances } = financials;
@@ -98,7 +100,14 @@ export default function DashboardPage() {
                 className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-white text-xs font-bold border border-slate-700 active:scale-95 transition"
               >
                 <Users2 className="w-4 h-4" />
-                <span className="hidden sm:inline">New Group</span>
+                <span className="hidden sm:inline">New</span>
+              </button>
+              <button
+                onClick={() => setShowJoinGroup(true)}
+                className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-teal-400 text-xs font-bold border border-slate-700 active:scale-95 transition"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span className="hidden sm:inline">Join</span>
               </button>
               {groups.length > 0 && (
                 <button
@@ -295,6 +304,9 @@ export default function DashboardPage() {
       )}
       {showCreateGroup && (
         <CreateGroupModal onClose={() => setShowCreateGroup(false)} />
+      )}
+      {showJoinGroup && (
+        <JoinGroupModal onClose={() => setShowJoinGroup(false)} />
       )}
       {showSettleModal && groups[0] && (
         <SettleUpModal
