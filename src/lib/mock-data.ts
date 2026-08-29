@@ -109,6 +109,8 @@ export const INITIAL_GROUPS: Group[] = [
       DEMO_MEMBERS.bob,
       DEMO_MEMBERS.priya,
     ],
+    inviteCode: 'GOA123',
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob', 'user_priya'],
   },
   {
     id: 'group_flat_302',
@@ -126,6 +128,8 @@ export const INITIAL_GROUPS: Group[] = [
       DEMO_MEMBERS.alice,
       DEMO_MEMBERS.bob,
     ],
+    inviteCode: 'FLT302',
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob'],
   },
   {
     id: 'group_weekend_dinners',
@@ -144,6 +148,8 @@ export const INITIAL_GROUPS: Group[] = [
       DEMO_MEMBERS.priya,
       DEMO_MEMBERS.charlie,
     ],
+    inviteCode: 'FOODIE',
+    memberIds: ['user_dhruv', 'user_alice', 'user_priya', 'user_charlie'],
   },
 ];
 
@@ -168,6 +174,7 @@ export const INITIAL_EXPENSES: Expense[] = [
     notes: '3 nights stay near Anjuna beach with swimming pool',
     createdAt: Date.now() - 5 * 86400000,
     createdBy: 'user_dhruv',
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob', 'user_priya'],
   },
   {
     id: 'exp_car_rental',
@@ -188,6 +195,7 @@ export const INITIAL_EXPENSES: Expense[] = [
     notes: 'Mahindra Thar rental for 4 days + full tank petrol',
     createdAt: Date.now() - 4 * 86400000,
     createdBy: 'user_bob',
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob', 'user_priya'],
   },
   {
     id: 'exp_curlies_shack',
@@ -208,6 +216,7 @@ export const INITIAL_EXPENSES: Expense[] = [
     notes: 'Seafood platter, woodfired pizza, drinks',
     createdAt: Date.now() - 3 * 86400000,
     createdBy: 'user_alice',
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob', 'user_priya'],
   },
   {
     id: 'exp_scuba_diving',
@@ -227,6 +236,7 @@ export const INITIAL_EXPENSES: Expense[] = [
     notes: 'Bob opted out for watersports',
     createdAt: Date.now() - 2 * 86400000,
     createdBy: 'user_priya',
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob', 'user_priya'],
   },
   {
     id: 'exp_settle_alice_dhruv',
@@ -249,6 +259,7 @@ export const INITIAL_EXPENSES: Expense[] = [
     notes: 'Partial settlement via Google Pay',
     createdAt: Date.now() - 1 * 86400000,
     createdBy: 'user_alice',
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob', 'user_priya'],
   },
 
   // Flat 302 Expenses
@@ -269,6 +280,7 @@ export const INITIAL_EXPENSES: Expense[] = [
     ],
     createdAt: Date.now() - 8 * 86400000,
     createdBy: 'user_dhruv',
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob'],
   },
   {
     id: 'exp_monthly_groceries',
@@ -287,6 +299,7 @@ export const INITIAL_EXPENSES: Expense[] = [
     ],
     createdAt: Date.now() - 6 * 86400000,
     createdBy: 'user_alice',
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob'],
   },
 
   // Weekend Foodies
@@ -308,6 +321,7 @@ export const INITIAL_EXPENSES: Expense[] = [
     ],
     createdAt: Date.now() - 1 * 86400000,
     createdBy: 'user_dhruv',
+    memberIds: ['user_dhruv', 'user_alice', 'user_priya', 'user_charlie'],
   },
 ];
 
@@ -324,6 +338,7 @@ export const INITIAL_ACTIVITIES: ActivityItem[] = [
     amount: 6800,
     currency: 'INR',
     createdAt: Date.now() - 1 * 86400000,
+    memberIds: ['user_dhruv', 'user_alice', 'user_priya', 'user_charlie'],
   },
   {
     id: 'act_2',
@@ -337,6 +352,7 @@ export const INITIAL_ACTIVITIES: ActivityItem[] = [
     amount: 3000,
     currency: 'INR',
     createdAt: Date.now() - 1 * 86400000,
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob', 'user_priya'],
   },
   {
     id: 'act_3',
@@ -350,6 +366,7 @@ export const INITIAL_ACTIVITIES: ActivityItem[] = [
     amount: 9000,
     currency: 'INR',
     createdAt: Date.now() - 2 * 86400000,
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob', 'user_priya'],
   },
   {
     id: 'act_4',
@@ -361,5 +378,6 @@ export const INITIAL_ACTIVITIES: ActivityItem[] = [
     type: 'group_created',
     description: 'created the group "Goa Roadtrip 🏖️"',
     createdAt: Date.now() - 7 * 86400000,
+    memberIds: ['user_dhruv', 'user_alice', 'user_bob', 'user_priya'],
   },
 ];

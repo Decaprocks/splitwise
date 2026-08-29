@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { UserProfile } from '@/lib/types';
 import { auth, googleProvider, isFirebaseConfigured } from '@/lib/firebase';
 import {
@@ -185,6 +186,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const isAuthenticated = currentUser !== null;
+  const pathname = usePathname();
+  const router = useRouter();
+
+  // If the user hits /join/CODE while unauthenticated, stash the path so we redirect after login
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated && pathname.startsWith('/join/')) {
+      if (typeof window !== 'undefined') {
+        sessionStorage.setItem('pendingJoinPath', pathname);
+      }
+    }
+  }, [isLoading, isAuthenticated, pathname]);
+
+  // After login, redirect to the stashed join path if one exists
+  useEffect(() => {
+    if (isAuthenticated && typeof window !== 'undefined') {
+      const pendingPath = sessionStorage.getItem('pendingJoinPath');
+      if (pendingPath) {
+        sessionStorage.removeItem('pendingJoinPath');
+        router.push(pendingPath);
+      }
+    }
+  }, [isAuthenticated, router]);
 
   // Show full-screen loading spinner while Firebase resolves the session
   if (isLoading) {

@@ -33,7 +33,7 @@ interface AppContextType {
   deleteGroup: (groupId: string) => void;
   addMemberToGroup: (groupId: string, member: GroupMember) => void;
   toggleGroupSimplifyDebts: (groupId: string) => void;
-  addExpense: (expenseData: Omit<Expense, 'id' | 'createdAt' | 'createdBy'>) => Expense;
+  addExpense: (expenseData: Omit<Expense, 'id' | 'createdAt' | 'createdBy' | 'memberIds'>) => Expense;
   updateExpense: (expense: Expense) => void;
   deleteExpense: (expenseId: string) => void;
   recordSettlement: (data: {
@@ -82,7 +82,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       loadActivitiesFromCloud(uid),
     ]).then(([cloudGroups, cloudExpenses, cloudActivities]) => {
       if (!isMounted) return;
-      setGroups(cloudGroups);
+
+      // Patch legacy groups that are missing inviteCode or memberIds
+      const patchedGroups = cloudGroups.map((g) => {
+        let patched = false;
+        if (!g.inviteCode) {
+          g.inviteCode = Math.random().toString(36).substring(2, 8).toUpperCase();
+          patched = true;
+        }
+        if (!g.memberIds || g.memberIds.length === 0) {
+          g.memberIds = g.members.map((m) => m.id);
+          patched = true;
+        }
+        if (patched) {
+          syncGroupToCloud(g); // persist the patch back
+        }
+        return g;
+      });
+
+      setGroups(patchedGroups);
       setExpenses(cloudExpenses);
       setActivities(cloudActivities);
       if (currentUser?.currency) setSelectedCurrency(currentUser.currency);
@@ -120,6 +138,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         description,
         amount,
         currency: currency || selectedCurrency,
+        createdAt: Date.now(),
         memberIds: overrideMemberIds || (group ? group.memberIds : [currentUser.id]),
       };
 
@@ -241,6 +260,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const newExpense: Expense = {
         ...expenseData,
         id: `exp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        createdAt: Date.now(),
+        createdBy: currentUser.id,
         memberIds: group.memberIds,
       };
 

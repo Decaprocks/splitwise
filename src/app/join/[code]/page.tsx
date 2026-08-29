@@ -24,6 +24,12 @@ export default function JoinGroupPage({ params }: { params: Promise<{ code: stri
       
       try {
         const code = resolvedParams.code.toUpperCase();
+
+        if (!db) {
+          setError('Database not configured.');
+          setLoading(false);
+          return;
+        }
         
         // 1. Check if user is already in this group (maybe they have it in AppContext)
         const existingGroup = groups.find(g => g.inviteCode === code);
