@@ -5,6 +5,7 @@ import { useApp } from '@/context/AppContext';
 import { useAuth } from '@/context/AuthContext';
 import { GroupMember } from '@/lib/types';
 import { formatCurrency, getCurrencySymbol } from '@/lib/currencies';
+import { simplifyDebts, calculatePairwiseDebts } from '@/lib/debt-simplifier';
 import confetti from 'canvas-confetti';
 import {
   X,
@@ -33,7 +34,7 @@ export function SettleUpModal({
   defaultAmount = 0,
   onClose,
 }: SettleUpModalProps) {
-  const { getGroup, recordSettlement, selectedCurrency } = useApp();
+  const { getGroup, getGroupExpenses, recordSettlement, selectedCurrency } = useApp();
   const { currentUser } = useAuth();
   const group = getGroup(groupId);
 
@@ -49,6 +50,7 @@ export function SettleUpModal({
   const [amountStr, setAmountStr] = useState<string>(
     defaultAmount > 0 ? defaultAmount.toString() : ''
   );
+  const [hasChangedUsers, setHasChangedUsers] = useState(false);
   const [method, setMethod] = useState<'upi' | 'cash' | 'paypal' | 'bank'>('upi');
   const [notes, setNotes] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
@@ -56,6 +58,34 @@ export function SettleUpModal({
   const fromMember = members.find((m) => m.id === fromId) || members[0];
   const toMember = members.find((m) => m.id === toId) || members[1];
   const numericAmount = parseFloat(amountStr) || 0;
+
+  // Compute exactly what is owed between these two members right now
+  const exactDebt = React.useMemo(() => {
+    if (!group || !fromId || !toId) return null;
+    const expenses = getGroupExpenses(groupId);
+    const debts = group.simplifyDebts
+      ? simplifyDebts(group.members, expenses)
+      : calculatePairwiseDebts(group.members, expenses);
+    
+    const forwardDebt = debts.find((d) => d.from.id === fromId && d.to.id === toId);
+    if (forwardDebt) return { type: 'owes', amount: forwardDebt.amount };
+    
+    const backwardDebt = debts.find((d) => d.from.id === toId && d.to.id === fromId);
+    if (backwardDebt) return { type: 'is_owed', amount: backwardDebt.amount };
+
+    return { type: 'none', amount: 0 };
+  }, [group, fromId, toId, groupId, getGroupExpenses]);
+
+  // Auto-calculate exact owed amount when users change
+  React.useEffect(() => {
+    if (exactDebt && (hasChangedUsers || !defaultAmount)) {
+      if (exactDebt.type === 'owes') {
+        setAmountStr(exactDebt.amount.toString());
+      } else {
+        setAmountStr('');
+      }
+    }
+  }, [exactDebt, hasChangedUsers, defaultAmount]);
 
   const triggerCelebration = () => {
     try {
@@ -184,7 +214,10 @@ export function SettleUpModal({
                 </label>
                 <select
                   value={fromId}
-                  onChange={(e) => setFromId(e.target.value)}
+                  onChange={(e) => {
+                    setFromId(e.target.value);
+                    setHasChangedUsers(true);
+                  }}
                   className="w-full px-2.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:ring-1 focus:ring-emerald-500"
                 >
                   {members.map((m) => (
@@ -201,7 +234,10 @@ export function SettleUpModal({
                 </label>
                 <select
                   value={toId}
-                  onChange={(e) => setToId(e.target.value)}
+                  onChange={(e) => {
+                    setToId(e.target.value);
+                    setHasChangedUsers(true);
+                  }}
                   className="w-full px-2.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:ring-1 focus:ring-emerald-500"
                 >
                   {members
@@ -214,6 +250,29 @@ export function SettleUpModal({
                 </select>
               </div>
             </div>
+
+            {/* Debt Context Banner */}
+            {exactDebt && (
+              <div className="px-3 py-2 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl text-center">
+                {exactDebt.type === 'owes' && (
+                  <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                    <span className="font-bold">{fromMember?.name}</span> currently owes <span className="font-bold">{toMember?.name}</span>{' '}
+                    <span className="font-black">{formatCurrency(exactDebt.amount, currency)}</span>
+                  </p>
+                )}
+                {exactDebt.type === 'is_owed' && (
+                  <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                    Actually, <span className="font-bold">{toMember?.name}</span> owes <span className="font-bold">{fromMember?.name}</span>{' '}
+                    <span className="font-black">{formatCurrency(exactDebt.amount, currency)}</span>
+                  </p>
+                )}
+                {exactDebt.type === 'none' && (
+                  <p className="text-[11px] font-medium text-slate-500">
+                    No outstanding debt between <span className="font-bold">{fromMember?.name}</span> and <span className="font-bold">{toMember?.name}</span>
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Amount input */}
             <div>
